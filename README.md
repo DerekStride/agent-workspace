@@ -12,7 +12,8 @@ It gives agents a dedicated scratch directory for temporary working files that s
 - **Duplicate Prevention**: Matches instructions to the current session ID and checks only entries since the latest compaction. Forks get their own workspace guidance even when they inherit a parent's instruction; repeated lifecycle events (resume, reload, session switch, tree navigation) do not add duplicates.
 - **Environment**: Does not set `AGENT_WORKSPACE_PATH` or prefix it onto tool commands; the path is provided only in the hidden workspace instruction.
 - **Path Changes**: If the resolved directory changes for the same session (for example `agent-id` becomes available or `AGENT_WORKSPACE_ROOT` changes), fresh guidance is injected; earlier directories are left untouched.
-- **Host Support**: Runs unchanged on OMP and Pi; host lifecycle differences live in a small adapter.
+- **Handoff (Pi)**: `/handoff [focus]` has the agent write `<workspace>/handoff-<timestamp>.md` using the bundled `handoff` skill, then replaces the conversation with that file and resumes in the same session and workspace. OMP has its own built-in `/handoff`.
+- **Host Support**: Runs unchanged on OMP and Pi; host lifecycle differences live in a small adapter. `/handoff` and its skill load only on Pi.
 - **No Overlapping Responsibilities**: Does not allocate identities (owned by `agent-id`) or manage Maildir transport/read states (owned by `agent-mail`).
 
 ## Storage Model

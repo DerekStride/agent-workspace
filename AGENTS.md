@@ -4,11 +4,13 @@
 
 - `README.md` is for people evaluating, installing, and operating agent-workspace.
 - `AGENTS.md` owns implementation details, contributor commands, and host compatibility rules.
-- The extension injects its own short workspace instruction into session context; there is no separate skill or prime command.
+- The extension injects its own short workspace instruction into session context; there is no prime command. The only skill is `pi-skills/handoff` (Pi), which `/handoff` asks the agent to follow.
 
 ## Product boundary
 
 agent-workspace provisions one temporary directory per session under `$AGENT_WORKSPACE_ROOT` (default `/tmp/agent-workspace`) and keeps a hidden `custom_message` (`dev.derekstride.agent-workspace.context-v1`) on the active branch so the instruction survives compaction. It does not expose the path through an environment variable, allocate identities (`agent-id`), or transport messages (`agent-mail`).
+
+On Pi, `/handoff [focus]` asks the agent to write `<workspace>/handoff-<timestamp>.md`, then replaces the conversation with that file in the same session. It never summarizes on its own and never starts, forks, or switches sessions.
 
 `agent-id` is optional. When `agent-id lookup <session-id> --json` succeeds, the workspace folder is the immutable slug; otherwise it is the sanitized session ID. Never require `agent-id` and never add host-specific identity fallbacks.
 
@@ -18,9 +20,12 @@ agent-workspace provisions one temporary directory per session under `$AGENT_WOR
 |---|---|
 | `extensions/agent-workspace.ts` | Shared behavior: slug lookup, directory creation, per-branch instruction dedupe |
 | `extensions/lib/host.ts` | Host detection and the OMP/Pi lifecycle event differences |
+| `extensions/handoff.ts` | Pi-only `/handoff` command and settle-boundary compaction |
+| `pi-skills/handoff/SKILL.md` | Handoff content guide; Pi manifest only |
 | `index.ts` | Package entry used by the OMP manifest; re-exports the extension |
 | `test/extension.test.ts` | OMP host suite (Bun) |
 | `test/extension.pi.test.ts` | Pi host suite (Node `node:test`) |
+| `test/handoff.pi.test.ts` | Pi handoff suite (Node `node:test`) |
 | `test/fixtures.ts` | Shared harness and helpers used by both suites |
 
 ## Lifecycle and state
@@ -29,9 +34,19 @@ agent-workspace provisions one temporary directory per session under `$AGENT_WOR
 
 Workspace setup creates or reuses the directory and ensures its hidden instruction. It does not modify process environment or tool inputs. Failed setup leaves any preexisting workspace files untouched.
 
+## Pi handoff
+
+`/handoff` resolves the workspace with `ensureSessionWorkspace()` and sends a prompt naming the handoff path. If the agent is busy, the prompt goes as a `followUp`. At `agent_before_settle`, once that prompt is on the branch since the latest compaction, the extension reads the file. If the run completed and the file is not empty, it appends three boundary drafts and requests `continue: true`:
+
+- a compaction with `firstKeptEntryId: null`: nothing is kept and no summarization call runs;
+- the workspace instruction, because boundary compactions do not emit `session_compact`;
+- a displayed `handoff` message that resumes the agent.
+
+A missing or empty file, or a run that did not complete, shows an error and compacts nothing. An aborted run cancels the pending handoff. The skill lives in `pi-skills/`, not `skills/`, because OMP auto-discovers `skills/` in extension packages.
+
 ## OMP and Pi host adapter
 
-Keep host differences in `extensions/lib/host.ts`; the shared file must not branch on host.
+Keep host differences in `extensions/lib/host.ts`; the shared file must not branch on host. Pi-only features are separate entries listed only in the `pi` manifest, not adapter branches. `extensions/handoff.ts` is one: OMP (verified against 19.0.1) ships a built-in `/handoff` (alias for `/compact handoff`), skips extension commands that reuse built-in names, and has no settle-boundary compaction drafts.
 
 - Detection is lazy and capability-based: `session_start` is registered at factory time; the first `session_start` creates the adapter from the context. OMP contexts expose both `setInterval` and `clearTimer`; anything else is treated as Pi. The adapter then registers host transition listeners once per instance. Do not detect hosts through process environment markers (`AI_AGENT`, `PI_*`), which nested agents inherit.
 - Shared events: `session_start`, `session_compact`, `session_shutdown`.
@@ -40,7 +55,7 @@ Keep host differences in `extensions/lib/host.ts`; the shared file must not bran
 - The workspace path is available only in the hidden session instruction; neither host sets `AGENT_WORKSPACE_PATH` or prefixes it onto Bash commands.
 - `execFileSync` receives `env: process.env` explicitly because Bun resolves `PATH` from the child environment, not from live `process.env`.
 
-Maintain both suites together: `test/extension.test.ts` drives OMP's real event names (`session_switch` with reasons, `session_branch`, `session_tree`) under Bun; `test/extension.pi.test.ts` drives Pi's `session_start` reasons and `session_tree` under Node. Both import `test/fixtures.ts`; duplicated shared-behavior cases in each suite are intentional. When changing shared behavior (directory layout, slug fallback, dedupe, and path-change refresh), add matching assertions to both suites. Keep the `pi` and `omp` manifests in `package.json` explicit so tests and adapter helpers are never loaded as extensions.
+Maintain both suites together: `test/extension.test.ts` drives OMP's real event names (`session_switch` with reasons, `session_branch`, `session_tree`) under Bun; `test/extension.pi.test.ts` drives Pi's `session_start` reasons and `session_tree` under Node. Both import `test/fixtures.ts`; duplicated shared-behavior cases in each suite are intentional. When changing shared behavior (directory layout, slug fallback, dedupe, and path-change refresh), add matching assertions to both suites. `test/handoff.pi.test.ts` covers the Pi-only handoff and has no OMP counterpart. Keep the `pi` and `omp` manifests in `package.json` explicit so tests and adapter helpers are never loaded as extensions.
 
 ## Development
 
@@ -59,3 +74,5 @@ pi install "$PWD"
 ```
 
 For an isolated live check without touching global settings, start a host with `--no-extensions -e "$PWD/extensions/agent-workspace.ts"` and a dedicated `--session-dir`, then confirm the session JSONL contains exactly one workspace `custom_message` per active branch.
+
+For `/handoff` (verified against Pi 1.6.0), also pass `-e "$PWD/extensions/handoff.ts" --no-skills --skill "$PWD/pi-skills/handoff"` and drive it through RPC or the TUI. Print mode exits before the run the command starts. Confirm the JSONL has a compaction whose `firstKeptEntryId` is its own ID, followed by one workspace instruction and the `handoff` message.

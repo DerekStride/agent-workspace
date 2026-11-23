@@ -14,7 +14,11 @@
   },
   "pi": {
     "extensions": [
-      "./extensions/agent-workspace.ts"
+      "./extensions/agent-workspace.ts",
+      "./extensions/handoff.ts"
+    ],
+    "skills": [
+      "./pi-skills"
     ]
   },
   "omp": {
@@ -25,7 +29,7 @@
   "scripts": {
     "test": "bun run test:omp && bun run test:pi",
     "test:omp": "bun test test/extension.test.ts",
-    "test:pi": "node --test test/extension.pi.test.ts",
+    "test:pi": "node --test test/extension.pi.test.ts test/handoff.pi.test.ts",
     "typecheck": "bunx tsc --noEmit"
   },
   "peerDependencies": {

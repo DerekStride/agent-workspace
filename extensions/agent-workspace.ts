@@ -75,6 +75,21 @@ export function buildContextMessageContent(workspacePath: string): string {
   ].join("\n");
 }
 
+/** The hidden workspace instruction for a session. */
+export function workspaceContextMessage(sessionId: string, workspacePath: string): ContextMessage {
+  return {
+    customType: WORKSPACE_CONTEXT_MESSAGE_TYPE,
+    content: buildContextMessageContent(workspacePath),
+    display: false,
+    details: { sessionId, workspacePath },
+  };
+}
+
+/** Resolve the session's workspace (slug or raw ID under the root) and create it if needed. */
+export function ensureSessionWorkspace(sessionId: string): string {
+  return ensureWorkspaceDirectory(resolveWorkspaceRoot(), sessionId, lookupAgentIdentity(sessionId)).workspacePath;
+}
+
 /** Path named by an instruction: `details.workspacePath`, or parsed from legacy message content. */
 export function instructionWorkspacePath(entry: SessionEntryLike): string | undefined {
   const fromDetails = entry.details?.workspacePath;
@@ -113,20 +128,11 @@ export function ensureWorkspaceContextMessage(
   if (hasWorkspaceContextMessage(context.sessionManager.getBranch(), sessionId, workspacePath)) {
     return;
   }
-  sendMessage({
-    customType: WORKSPACE_CONTEXT_MESSAGE_TYPE,
-    content: buildContextMessageContent(workspacePath),
-    display: false,
-    details: { sessionId, workspacePath },
-  });
+  sendMessage(workspaceContextMessage(sessionId, workspacePath));
 }
 
 export function setupWorkspaceSession(context: SessionContext, pi: ExtensionAPI): string {
-  const sessionId = context.sessionManager.getSessionId();
-  const identity = lookupAgentIdentity(sessionId);
-  const root = resolveWorkspaceRoot();
-  const { workspacePath } = ensureWorkspaceDirectory(root, sessionId, identity);
-
+  const workspacePath = ensureSessionWorkspace(context.sessionManager.getSessionId());
   ensureWorkspaceContextMessage(context, workspacePath, (msg) => pi.sendMessage(msg));
   return workspacePath;
 }
