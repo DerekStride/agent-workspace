@@ -29,6 +29,12 @@ Set `AGENT_WORKSPACE_ROOT` to override the root. Temporary files survive convers
 
 Existing workspaces from the previous OS-temporary-directory and `sessions/` layout are not moved or deleted.
 
+### Forks and inherited context
+
+A fork inherits its parent's transcript, including the parent's workspace instruction and earlier tool calls. Workspace setup leaves that history intact and appends guidance for the fork's own workspace. Thus a tree view can show both the inherited parent instruction and the newer instruction for the current session; the newer one directs future work. This preserves the shared transcript prefix rather than filtering an earlier message, allowing provider prompt caches to reuse it when supported.
+
+Forked tool calls are history, not commands to replay. Their outputs and paths remain visible, but workspace files are not copied automatically. Use the current session's workspace for new writes; read or copy parent workspace files only when the task needs them. Compaction similarly re-adds the workspace instruction after the compaction boundary so it remains available in the new context.
+
 ## Installation
 
 Install the repository as a package for your host. From a local checkout:
