@@ -131,7 +131,7 @@ export function ensureWorkspaceContextMessage(
   sendMessage(workspaceContextMessage(sessionId, workspacePath));
 }
 
-export function setupWorkspaceSession(context: SessionContext, pi: ExtensionAPI): string {
+export function setupWorkspaceSession(context: SessionContext, pi: Pick<ExtensionAPI, "sendMessage">): string {
   const workspacePath = ensureSessionWorkspace(context.sessionManager.getSessionId());
   ensureWorkspaceContextMessage(context, workspacePath, (msg) => pi.sendMessage(msg));
   return workspacePath;

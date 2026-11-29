@@ -14,7 +14,7 @@
   },
   "pi": {
     "extensions": [
-      "./extensions/agent-workspace.ts",
+      "./extensions/agent-workspace.pi.ts",
       "./extensions/handoff.ts"
     ],
     "skills": [
